@@ -1,0 +1,79 @@
+package main
+
+import (
+	"testing"
+	"time"
+
+	"go.mau.fi/whatsmeow/proto/waE2E"
+	"google.golang.org/protobuf/proto"
+)
+
+func TestExtractText(t *testing.T) {
+	cases := map[string]*waE2E.Message{
+		"a": {Conversation: proto.String("a")},
+		"b": {ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("b")}},
+		"c": {ImageMessage: &waE2E.ImageMessage{Caption: proto.String("c")}},
+		"d": {VideoMessage: &waE2E.VideoMessage{Caption: proto.String("d")}},
+		"e": {DocumentMessage: &waE2E.DocumentMessage{Caption: proto.String("e")}},
+		"":  nil,
+	}
+	for want, m := range cases {
+		if got := ExtractText(m); got != want {
+			t.Errorf("want %q got %q", want, got)
+		}
+	}
+}
+
+func TestMatchKeyword(t *testing.T) {
+	kws := []Keyword{
+		{Word: "DDR5", Enabled: true},
+		{Word: "ram", WholeWord: true, Enabled: true},
+		{Word: "off", Enabled: false},
+	}
+	if w, ok := MatchKeyword("Vendo ddr5 32gb", kws); !ok || w != "DDR5" {
+		t.Error("case-insensitive contains failed")
+	}
+	if _, ok := MatchKeyword("program", kws); ok {
+		t.Error("whole word must not match inside program")
+	}
+	if _, ok := MatchKeyword("Memória RAM nova", kws); !ok {
+		t.Error("whole word should match RAM")
+	}
+	if _, ok := MatchKeyword("turn off", kws); ok {
+		t.Error("disabled keyword matched")
+	}
+}
+
+func TestDedup(t *testing.T) {
+	d := NewDedup(time.Minute)
+	now := time.Now()
+	d.now = func() time.Time { return now }
+	if d.Seen("g", "x") {
+		t.Error("first should not be seen")
+	}
+	if !d.Seen("g", "x") {
+		t.Error("repeat should be seen")
+	}
+	now = now.Add(2 * time.Minute)
+	if d.Seen("g", "x") {
+		t.Error("after window should not be seen")
+	}
+}
+
+func TestTruncate(t *testing.T) {
+	if Truncate("abcdef", 3) != "abc…" || Truncate("ab", 3) != "ab" {
+		t.Error("truncate")
+	}
+}
+
+func TestParseTarget(t *testing.T) {
+	if j, err := ParseTarget("+5511999999999"); err != nil || j.String() != "5511999999999@s.whatsapp.net" {
+		t.Errorf("number: %v %v", j, err)
+	}
+	if _, err := ParseTarget("12abc"); err == nil {
+		t.Error("invalid number accepted")
+	}
+	if _, err := ParseTarget("123@g.us"); err != nil {
+		t.Error("jid rejected")
+	}
+}

@@ -1,0 +1,12 @@
+services:
+  wanotify:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${HOST_PORT:-8080}:8080" # só localhost; para expor na rede troque por "${HOST_PORT:-8080}:8080" e defina UI_PASSWORD
+    environment:
+      - TZ=America/Sao_Paulo
+      - UI_USER=${UI_USER:-admin}
+      - UI_PASSWORD=${UI_PASSWORD:-}
+    volumes:
+      - ./data:/data

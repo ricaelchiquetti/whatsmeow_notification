@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WhatsApp Notifier</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#222}
+section{border:1px solid #ddd;border-radius:8px;padding:1rem;margin-bottom:1rem}
+h2{margin-top:0;font-size:1.1rem} .badge{padding:.2rem .6rem;border-radius:99px;color:#fff;font-size:.85rem}
+.desconectado{background:#c0392b}.aguardando_qr{background:#e67e22}.conectado{background:#27ae60}
+input[type=text]{padding:.4rem;width:16rem} button{padding:.4rem .8rem;cursor:pointer}
+table{width:100%;border-collapse:collapse} td{padding:.3rem;border-bottom:1px solid #eee;word-break:break-all}
+.msg{color:#555;font-size:.9rem;min-height:1.2rem}
+</style></head><body>
+<h1>WhatsApp Notifier</h1>
+<section><h2>Conexão <span id="badge" class="badge desconectado">…</span></h2>
+ <img id="qr" alt="QR" style="display:none"><p id="qrhint" class="msg"></p>
+ <button onclick="logout()">Desconectar / resetar sessão</button></section>
+<div id="cfg" style="display:none">
+<section><h2>Destinatários do alerta</h2>
+ <p class="msg">Lista vazia = alerta vai para o seu próprio número.</p>
+ <input id="target" type="text" placeholder="número com DDI, ex. 5511999999999"> <input id="tlabel" type="text" placeholder="nome (opcional)">
+ <button onclick="addTarget()">Adicionar</button> <button onclick="testTarget()">Enviar teste para todos</button>
+ <table id="targets"></table></section>
+<section><h2>Palavras-chave</h2>
+ <input id="kw" type="text" placeholder="ex. ddr5"> <label><input id="kwwhole" type="checkbox"> palavra inteira</label>
+ <button onclick="addKw()">Adicionar</button>
+ <table id="kws"></table></section>
+<section><h2>Grupos e canais</h2>
+ <input id="mjid" type="text" placeholder="JID manual (ex. 1203...@g.us)"> <input id="mname" type="text" placeholder="nome (opcional)">
+ <button onclick="addManual()">Adicionar</button> <button onclick="loadChats()">Recarregar lista</button>
+ <table id="chats"></table></section>
+</div>
+<p class="msg" id="msg"></p>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(method,url,body){
+  const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){$('msg').textContent=j.error||('erro '+r.status);throw new Error(j.error)}
+  $('msg').textContent='';return j;
+}
+let wasConnected=false;
+async function poll(){
+  try{
+    const s=await api('GET','/api/status');
+    $('badge').textContent=s.status;$('badge').className='badge '+s.status;
+    $('qr').style.display=s.qr?'block':'none'; if(s.qr)$('qr').src=s.qr;
+    $('qrhint').textContent=s.qr?'Escaneie em WhatsApp > Aparelhos conectados.':'';
+    const on=s.status==='conectado';$('cfg').style.display=on?'block':'none';
+    if(on&&!wasConnected){loadAll()} wasConnected=on;
+  }catch(e){}
+}
+async function loadAll(){loadKw();loadTarget();loadChats()}
+function renderTargets(list){$('targets').innerHTML=list.map(t=>`<tr><td>${esc(t.label||'')}</td><td>${esc(t.jid)}</td>
+ <td><button onclick="delTarget(this.dataset.jid)" data-jid="${esc(t.jid)}">remover</button></td></tr>`).join('')}
+async function loadTarget(){renderTargets(await api('GET','/api/targets'))}
+async function addTarget(){renderTargets(await api('POST','/api/targets',{target:$('target').value,label:$('tlabel').value}));$('target').value=$('tlabel').value=''}
+async function delTarget(jid){renderTargets(await api('DELETE','/api/targets',{jid}))}
+async function testTarget(){await api('POST','/api/targets/test');$('msg').textContent='Teste enviado.'}
+function renderKw(list){$('kws').innerHTML=list.map(k=>`<tr><td>${esc(k.word)}</td>
+ <td><label><input type="checkbox" ${k.enabled?'checked':''} onchange="patchKw(${k.id},this.checked,${k.whole_word})"> ativa</label></td>
+ <td><label><input type="checkbox" ${k.whole_word?'checked':''} onchange="patchKw(${k.id},${k.enabled},this.checked)"> inteira</label></td>
+ <td><button onclick="delKw(${k.id})">remover</button></td></tr>`).join('')}
+async function loadKw(){renderKw(await api('GET','/api/keywords'))}
+async function addKw(){renderKw(await api('POST','/api/keywords',{word:$('kw').value,whole_word:$('kwwhole').checked}));$('kw').value=''}
+async function patchKw(id,en,wh){renderKw(await api('PATCH','/api/keywords/'+id,{enabled:en,whole_word:wh}))}
+async function delKw(id){renderKw(await api('DELETE','/api/keywords/'+id))}
+let chats=[];
+function renderChats(){$('chats').innerHTML=chats.map((c,i)=>`<tr><td><input type="checkbox" ${c.monitored?'checked':''} onchange="toggleChat(${i},this.checked)"></td>
+ <td>${esc(c.name||'(sem nome)')}</td><td>${esc(c.jid)}</td></tr>`).join('')}
+async function loadChats(){try{chats=await api('GET','/api/chats');renderChats()}catch(e){}}
+async function toggleChat(i,on){const c=chats[i];await api('PUT','/api/chats',{jid:c.jid,name:c.name,monitored:on});c.monitored=on}
+async function addManual(){await api('PUT','/api/chats',{jid:$('mjid').value,name:$('mname').value,monitored:true});$('mjid').value=$('mname').value='';loadChats()}
+async function logout(){if(confirm('Desconectar e apagar a sessão?')){await api('POST','/api/logout');wasConnected=false}}
+poll();setInterval(poll,2000);
+</script></body></html>

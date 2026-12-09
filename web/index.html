@@ -21,7 +21,7 @@ table{width:100%;border-collapse:collapse} td{padding:.3rem;border-bottom:1px so
  <button onclick="addTarget()">Adicionar</button> <button onclick="testTarget()">Enviar teste para todos</button>
  <table id="targets"></table></section>
 <section><h2>Palavras-chave</h2>
- <input id="kw" type="text" placeholder="ex. ddr5"> <label><input id="kwwhole" type="checkbox"> palavra inteira</label>
+ <input id="kw" type="text" placeholder="ex. ddr5"> <label><input id="kwwhole" type="checkbox"> palavra inteira</label> <input id="kwmax" type="number" min="0" step="any" style="width:8em" placeholder="teto R$ (opcional)">
  <button onclick="addKw()">Adicionar</button>
  <table id="kws"></table></section>
 <section><h2>Grupos e canais</h2>
@@ -58,12 +58,13 @@ async function addTarget(){renderTargets(await api('POST','/api/targets',{target
 async function delTarget(jid){renderTargets(await api('DELETE','/api/targets',{jid}))}
 async function testTarget(){await api('POST','/api/targets/test');$('msg').textContent='Teste enviado.'}
 function renderKw(list){$('kws').innerHTML=list.map(k=>`<tr><td>${esc(k.word)}</td>
- <td><label><input type="checkbox" ${k.enabled?'checked':''} onchange="patchKw(${k.id},this.checked,${k.whole_word})"> ativa</label></td>
- <td><label><input type="checkbox" ${k.whole_word?'checked':''} onchange="patchKw(${k.id},${k.enabled},this.checked)"> inteira</label></td>
+ <td><label><input type="checkbox" ${k.enabled?'checked':''} onchange="patchKw(${k.id},this.checked,${k.whole_word},${k.max_price})"> ativa</label></td>
+ <td><label><input type="checkbox" ${k.whole_word?'checked':''} onchange="patchKw(${k.id},${k.enabled},this.checked,${k.max_price})"> inteira</label></td>
+ <td>até R$ <input type="number" min="0" step="any" style="width:6em" value="${k.max_price||''}" placeholder="sem teto" onchange="patchKw(${k.id},${k.enabled},${k.whole_word},this.value)"></td>
  <td><button onclick="delKw(${k.id})">remover</button></td></tr>`).join('')}
 async function loadKw(){renderKw(await api('GET','/api/keywords'))}
-async function addKw(){renderKw(await api('POST','/api/keywords',{word:$('kw').value,whole_word:$('kwwhole').checked}));$('kw').value=''}
-async function patchKw(id,en,wh){renderKw(await api('PATCH','/api/keywords/'+id,{enabled:en,whole_word:wh}))}
+async function addKw(){renderKw(await api('POST','/api/keywords',{word:$('kw').value,whole_word:$('kwwhole').checked,max_price:+$('kwmax').value||0}));$('kw').value=$('kwmax').value=''}
+async function patchKw(id,en,wh,mp){renderKw(await api('PATCH','/api/keywords/'+id,{enabled:en,whole_word:wh,max_price:+mp||0}))}
 async function delKw(id){renderKw(await api('DELETE','/api/keywords/'+id))}
 let chats=[];
 function renderChats(){$('chats').innerHTML=chats.map((c,i)=>`<tr><td><input type="checkbox" ${c.monitored?'checked':''} onchange="toggleChat(${i},this.checked)"></td>

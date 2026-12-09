@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,10 +18,11 @@ const (
 )
 
 type Keyword struct {
-	ID        int64  `json:"id"`
-	Word      string `json:"word"`
-	WholeWord bool   `json:"whole_word"`
-	Enabled   bool   `json:"enabled"`
+	ID        int64   `json:"id"`
+	Word      string  `json:"word"`
+	WholeWord bool    `json:"whole_word"`
+	Enabled   bool    `json:"enabled"`
+	MaxPrice  float64 `json:"max_price"` // 0 = sem teto
 }
 
 // ExtractText returns text from plain, extended and media-caption messages.
@@ -43,22 +45,48 @@ func ExtractText(m *waE2E.Message) string {
 	return ""
 }
 
-// MatchKeyword returns the first enabled keyword found in text (case-insensitive).
+// priceRe only reads amounts prefixed by R$: bare numbers (8GB, 3200MHz) are not prices.
+var priceRe = regexp.MustCompile(`(?i)R\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?(\s*k\b)?`)
+
+// MinPrice returns the lowest R$ amount in text.
+func MinPrice(text string) (float64, bool) {
+	min, found := 0.0, false
+	for _, m := range priceRe.FindAllStringSubmatch(text, -1) {
+		v, err := strconv.ParseFloat(strings.ReplaceAll(m[1], ".", "")+"."+m[2]+"0", 64)
+		if err != nil {
+			continue
+		}
+		if m[3] != "" {
+			v *= 1000
+		}
+		if !found || v < min {
+			min, found = v, true
+		}
+	}
+	return min, found
+}
+
+func containsWord(text string, k Keyword) bool {
+	if !k.WholeWord {
+		return strings.Contains(strings.ToLower(text), strings.ToLower(k.Word))
+	}
+	re, err := regexp.Compile(`(?i)(^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(k.Word) + `($|[^\p{L}\p{N}_])`)
+	return err == nil && re.MatchString(text)
+}
+
+// MatchKeyword returns the first enabled keyword found in text (case-insensitive)
+// whose price ceiling, if any, is respected.
 func MatchKeyword(text string, kws []Keyword) (string, bool) {
 	for _, k := range kws {
-		if !k.Enabled || k.Word == "" {
+		if !k.Enabled || k.Word == "" || !containsWord(text, k) {
 			continue
 		}
-		if k.WholeWord {
-			re, err := regexp.Compile(`(?i)(^|[^\p{L}\p{N}_])` + regexp.QuoteMeta(k.Word) + `($|[^\p{L}\p{N}_])`)
-			if err == nil && re.MatchString(text) {
-				return k.Word, true
+		if k.MaxPrice > 0 {
+			if p, ok := MinPrice(text); !ok || p > k.MaxPrice {
+				continue
 			}
-			continue
 		}
-		if strings.Contains(strings.ToLower(text), strings.ToLower(k.Word)) {
-			return k.Word, true
-		}
+		return k.Word, true
 	}
 	return "", false
 }

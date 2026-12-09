@@ -178,7 +178,11 @@ func (a *App) apiAddKeyword(w http.ResponseWriter, r *http.Request) {
 		fail(w, 400, "palavra vazia", nil)
 		return
 	}
-	if err := a.store.AddKeyword(word, k.WholeWord); err != nil {
+	if k.MaxPrice < 0 {
+		fail(w, 400, "preço máximo inválido", nil)
+		return
+	}
+	if err := a.store.AddKeyword(word, k.WholeWord, k.MaxPrice); err != nil {
 		fail(w, 409, "palavra já existe ou inválida", err)
 		return
 	}
@@ -194,7 +198,11 @@ func (a *App) apiPatchKeyword(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if err := a.store.UpdateKeyword(id, k.Enabled, k.WholeWord); err != nil {
+	if k.MaxPrice < 0 {
+		fail(w, 400, "preço máximo inválido", nil)
+		return
+	}
+	if err := a.store.UpdateKeyword(id, k.Enabled, k.WholeWord, k.MaxPrice); err != nil {
 		fail(w, 500, "erro ao salvar", err)
 		return
 	}

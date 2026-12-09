@@ -22,14 +22,14 @@ func newTestStore(t *testing.T) *Store {
 
 func TestKeywordsPersistAndUpdateLive(t *testing.T) {
 	s := newTestStore(t)
-	if err := s.AddKeyword("ddr4", false); err != nil {
+	if err := s.AddKeyword("ddr4", false, 0); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.AddKeyword("DDR4", false); err == nil {
+	if err := s.AddKeyword("DDR4", false, 0); err == nil {
 		t.Error("duplicate (case-insensitive) must fail")
 	}
 	k := s.Keywords()[0]
-	_ = s.UpdateKeyword(k.ID, false, true)
+	_ = s.UpdateKeyword(k.ID, false, true, 0)
 	if got := s.Keywords()[0]; got.Enabled || !got.WholeWord {
 		t.Errorf("update not applied: %+v", got)
 	}

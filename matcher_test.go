@@ -77,3 +77,27 @@ func TestParseTarget(t *testing.T) {
 		t.Error("jid rejected")
 	}
 }
+
+func TestMatchKeywordMaxPrice(t *testing.T) {
+	kws := []Keyword{{Word: "ddr4", Enabled: true, MaxPrice: 100}}
+	cases := map[string]bool{
+		"DDR4 8gb R$99":            true,
+		"DDR4 R$100":               true,
+		"DDR4 10x R$ 25 ou R$ 250": true,
+		"DDR4 R$5.000":             false,
+		"DDR4 R$5k":                false,
+		"DDR4 8GB 3200MHz R$5000":  false,
+		"DDR4 80 reais sem cifrao": false,
+		"DDR4 R$99,90":             true,
+		"DDR4 R$ 1.200,50":         false,
+	}
+	for text, want := range cases {
+		if _, ok := MatchKeyword(text, kws); ok != want {
+			t.Errorf("%q: want %v got %v", text, want, ok)
+		}
+	}
+	kws[0].MaxPrice = 0
+	if _, ok := MatchKeyword("DDR4 R$5000", kws); !ok {
+		t.Error("sem teto deve trazer tudo")
+	}
+}

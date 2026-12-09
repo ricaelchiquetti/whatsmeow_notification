@@ -22,7 +22,7 @@ type Store struct {
 }
 
 const schema = `
-CREATE TABLE IF NOT EXISTS app_keywords(id INTEGER PRIMARY KEY AUTOINCREMENT, word TEXT NOT NULL UNIQUE COLLATE NOCASE, whole_word INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS app_keywords(id INTEGER PRIMARY KEY AUTOINCREMENT, word TEXT NOT NULL UNIQUE COLLATE NOCASE, whole_word INTEGER NOT NULL DEFAULT 0, enabled INTEGER NOT NULL DEFAULT 1, max_price REAL NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS app_chats(jid TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS app_targets(jid TEXT PRIMARY KEY, label TEXT NOT NULL DEFAULT '');`
 
@@ -30,12 +30,14 @@ func NewStore(db *sql.DB) (*Store, error) {
 	if _, err := db.Exec(schema); err != nil {
 		return nil, err
 	}
+	// ponytail: ignore error — fails only when column already exists (older DBs lack it)
+	_, _ = db.Exec(`ALTER TABLE app_keywords ADD COLUMN max_price REAL NOT NULL DEFAULT 0`)
 	s := &Store{db: db}
 	return s, s.reload()
 }
 
 func (s *Store) reload() error {
-	rows, err := s.db.Query(`SELECT id, word, whole_word, enabled FROM app_keywords ORDER BY id`)
+	rows, err := s.db.Query(`SELECT id, word, whole_word, enabled, max_price FROM app_keywords ORDER BY id`)
 	if err != nil {
 		return err
 	}
@@ -43,7 +45,7 @@ func (s *Store) reload() error {
 	var kws []Keyword
 	for rows.Next() {
 		var k Keyword
-		if err := rows.Scan(&k.ID, &k.Word, &k.WholeWord, &k.Enabled); err != nil {
+		if err := rows.Scan(&k.ID, &k.Word, &k.WholeWord, &k.Enabled, &k.MaxPrice); err != nil {
 			return err
 		}
 		kws = append(kws, k)
@@ -76,18 +78,18 @@ func (s *Store) Keywords() []Keyword {
 	return append([]Keyword(nil), s.kws...)
 }
 
-func (s *Store) AddKeyword(word string, whole bool) error {
+func (s *Store) AddKeyword(word string, whole bool, maxPrice float64) error {
 	if word == "" {
 		return errors.New("palavra vazia")
 	}
-	if _, err := s.db.Exec(`INSERT INTO app_keywords(word, whole_word) VALUES(?,?)`, word, whole); err != nil {
+	if _, err := s.db.Exec(`INSERT INTO app_keywords(word, whole_word, max_price) VALUES(?,?,?)`, word, whole, maxPrice); err != nil {
 		return err
 	}
 	return s.reload()
 }
 
-func (s *Store) UpdateKeyword(id int64, enabled, whole bool) error {
-	if _, err := s.db.Exec(`UPDATE app_keywords SET enabled=?, whole_word=? WHERE id=?`, enabled, whole, id); err != nil {
+func (s *Store) UpdateKeyword(id int64, enabled, whole bool, maxPrice float64) error {
+	if _, err := s.db.Exec(`UPDATE app_keywords SET enabled=?, whole_word=?, max_price=? WHERE id=?`, enabled, whole, maxPrice, id); err != nil {
 		return err
 	}
 	return s.reload()
